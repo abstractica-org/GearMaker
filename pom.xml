@@ -12,6 +12,13 @@
     <properties>
         <maven.compiler.source>22</maven.compiler.source>
         <maven.compiler.target>22</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- The manifold profile swaps these for the locally installed AIDev build. -->
+        <javacsg.groupId>com.github.abstractica-org</javacsg.groupId>
+        <javacsg.version>v1.6.0</javacsg.version>
+        <!-- Tests tagged "manifold" need JavaCSG's Manifold backend: see the manifold profile. -->
+        <test.excludedGroups>manifold</test.excludedGroups>
+        <test.argLine></test.argLine>
     </properties>
 
    <repositories>
@@ -23,9 +30,47 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.github.abstractica-org</groupId>
+            <groupId>${javacsg.groupId}</groupId>
             <artifactId>JavaCSG</artifactId>
-            <version>v1.6.0</version>
+            <version>${javacsg.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.11.4</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+                <configuration>
+                    <excludedGroups>${test.excludedGroups}</excludedGroups>
+                    <argLine>${test.argLine}</argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!--
+            mvn -Pmanifold verify: builds against JavaCSG's Manifold backend
+            (unmerged branch AIDev, installed locally as
+            org.abstractica:JavaCSG:aidev-SNAPSHOT) and also runs the tests
+            tagged "manifold" (real geometry). Needs TBB on LD_LIBRARY_PATH.
+        -->
+        <profile>
+            <id>manifold</id>
+            <properties>
+                <javacsg.groupId>org.abstractica</javacsg.groupId>
+                <javacsg.version>aidev-SNAPSHOT</javacsg.version>
+                <test.excludedGroups></test.excludedGroups>
+                <test.argLine>--enable-native-access=ALL-UNNAMED</test.argLine>
+            </properties>
+        </profile>
+    </profiles>
 </project>
