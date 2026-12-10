@@ -121,7 +121,7 @@ class Bosl2CorpusTest
 			}
 			List<double[]> tooth = Bosl2Gears.gearToothProfile(Bosl2Gears.circularPitch(num(c, "mod")), teeth, pa,
 				num(c, "clearance"), num(c, "backlash"), bool(c, "internal"), helical, num(c, "shift"),
-				num(c, "shorten"), new Bosl2Gears.Sampling(integer(c, "steps"), 5, 1, true));
+				num(c, "shorten"), new Bosl2Gears.Settings(integer(c, "steps"), 5, 1, true, false, false));
 			assertPoints(where, c.get("points"), tooth);
 		}
 	}
@@ -138,7 +138,7 @@ class Bosl2CorpusTest
 		{
 			List<double[]> outline = Bosl2Gears.spurGear2d(Bosl2Gears.circularPitch(num(c, "mod")),
 				integer(c, "teeth"), num(c, "pa"), shiftGiven(c), num(c, "shorten"), num(c, "backlash"),
-				num(c, "helical"), num(c, "clearance"), bool(c, "internal"), Bosl2Gears.Sampling.BOSL2);
+				num(c, "helical"), num(c, "clearance"), bool(c, "internal"), Bosl2Gears.Settings.BOSL2);
 			assertPoints("spur_gear2d " + describe(c), c.get("points"), outline);
 		}
 	}
@@ -151,7 +151,7 @@ class Bosl2CorpusTest
 			String where = "ring_gear2d " + describe(c);
 			Bosl2Gears.Ring ring = Bosl2Gears.ringGear2d(Bosl2Gears.circularPitch(num(c, "mod")), integer(c, "teeth"),
 				num(c, "backing"), num(c, "helical"), num(c, "pa"), num(c, "shift"), num(c, "clearance"),
-				num(c, "backlash"), 0, Bosl2Gears.Sampling.BOSL2);
+				num(c, "backlash"), 0, Bosl2Gears.Settings.BOSL2);
 			assertValue(where + " outer radius", num(c, "outer_radius"), ring.outerRadius());
 			assertPoints(where, c.get("points"), ring.mask());
 		}

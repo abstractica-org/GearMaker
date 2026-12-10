@@ -65,23 +65,36 @@ public final class Bosl2Gears
 	public static final double DEFAULT = Double.NaN;
 
 	/**
-	 * How finely {@link #gearToothProfile} samples. {@link #BOSL2} is BOSL2
-	 * itself: {@code $gear_steps=16}, the involute table every 5 degrees of roll
-	 * angle, the undercut every 1 degree, and the finished tooth resampled to
-	 * {@code 2*steps} points. The last three are constants in BOSL2; they are
-	 * parameters here so that a caller who needs the outline closer to the
-	 * true involute can refine them.
+	 * How {@link #gearToothProfile} samples, and two corrections.
+	 * {@link #BOSL2} is BOSL2 itself: {@code $gear_steps=16}, the involute
+	 * table every 5 degrees of roll angle, the undercut every 1 degree, the
+	 * finished tooth resampled to {@code 2*steps} points, the undercut cut by a
+	 * rack without backlash, and a ring's root depth taken with the default
+	 * clearance. All but the first are fixed in BOSL2; they are parameters here
+	 * so that a caller can refine the sampling and correct the two
+	 * departures from the given backlash and clearance.
 	 *
-	 * @param steps        BOSL2's {@code $gear_steps}
-	 * @param involuteStep roll angle step of the involute lookup table, degrees
-	 * @param undercutStep rack rolling angle step of the undercut table, degrees
-	 * @param resample     whether to resample the tooth to {@code 2*steps}
-	 *                     points (BOSL2 does); resampled points lie on chords of
-	 *                     the sampled outline
+	 * @param steps              BOSL2's {@code $gear_steps}
+	 * @param involuteStep       roll angle step of the involute lookup table, degrees
+	 * @param undercutStep       rack rolling angle step of the undercut table, degrees
+	 * @param resample           whether to resample the tooth to {@code 2*steps}
+	 *                           points (BOSL2 does); resampled points lie on
+	 *                           chords of the sampled outline
+	 * @param backlashInUndercut BOSL2 (false) cuts the undercut with a rack that
+	 *                           has no backlash, so near the root the tooth keeps
+	 *                           the thickness the backlash took off its flanks;
+	 *                           true widens that rack's teeth by the backlash, so
+	 *                           the whole flank gives it up
+	 * @param clearanceInRingRoot BOSL2 (false) makes a ring gear's tooth spaces
+	 *                           {@code mod*(1+profile_shift) + 0.25*mod} deep
+	 *                           whatever {@code clearance} is given (its
+	 *                           {@code outer_radius} call omits it); true uses
+	 *                           the given clearance there too
 	 */
-	public record Sampling(int steps, double involuteStep, double undercutStep, boolean resample)
+	public record Settings(int steps, double involuteStep, double undercutStep, boolean resample,
+	                       boolean backlashInUndercut, boolean clearanceInRingRoot)
 	{
-		public static final Sampling BOSL2 = new Sampling(16, 5, 1, true);
+		public static final Settings BOSL2 = new Settings(16, 5, 1, true, false, false);
 	}
 
 	private Bosl2Gears()
@@ -166,7 +179,7 @@ public final class Bosl2Gears
 	{
 		profileShift = autoProfileShift(teeth, pressureAngle, helical, profileShift);
 		List<double[]> tooth = gearToothProfile(circPitch, teeth, pressureAngle, clearance, backlash, internal,
-			helical, profileShift, 0, Sampling.BOSL2);
+			helical, profileShift, 0, Settings.BOSL2);
 		return norm(tooth.getFirst());
 	}
 
@@ -462,21 +475,33 @@ public final class Bosl2Gears
 	}
 
 	/**
-	 * {@code _gear_tooth_profile(teeth, pressure_angle, clearance, backlash,
-	 * internal, circ_pitch, helical, profile_shift, shorten)}: the outline of one
-	 * tooth, pointing along +y, clockwise from the left tooth space to the right
-	 * one. With {@code internal} it is the outline of one tooth of the mask that
-	 * is cut from a disc to make a ring gear (one tooth space of the ring).
+	 * The circles, tables and angles that {@code _gear_tooth_profile} sets up
+	 * (its first {@code let} block) before it samples the tooth.
 	 */
-	public static List<double[]> gearToothProfile(double circPitch, int teeth, double pressureAngle, double clearance,
-	                                              double backlash, boolean internal, double helical,
-	                                              double profileShift, double shorten, Sampling sampling)
+	private record ToothSetup(boolean internal, int teeth, double clear, double arad, double prad, double rrad,
+	                          double tang, List<double[]> involuteLup, double soff, double maRad, double maAng,
+	                          double capSteps, double capStep, List<double[]> undercutLup, double ucStart,
+	                          double maxTipAngle)
 	{
-		int steps = sampling.steps();
+		/** The polar angle {@code a} of the tooth's left edge at radius r (involute, or undercut where that cuts deeper). */
+		double angle(double r)
+		{
+			double a1 = lookup(r, involuteLup) + soff;
+			double a2 = lookup(r, undercutLup);
+			return internal || r < ucStart ? a1 : Math.min(a1, a2);
+		}
+	}
+
+	private static ToothSetup toothSetup(double circPitch, int teeth, double pressureAngle, double clearance,
+	                                     double backlash, boolean internal, double helical, double profileShift,
+	                                     double shorten, Settings settings)
+	{
 		double mod = moduleValue(circPitch);
 		double clear = dflt(clearance, 0.25 * mod);
 		// Calculate the important circle radii
-		double arad = outerRadius(circPitch, teeth, DEFAULT, profileShift, 20, helical, shorten, internal);
+		// BOSL2 passes no clearance here, so a ring's root depth uses the default 0.25*mod.
+		double arad = outerRadius(circPitch, teeth, settings.clearanceInRingRoot() ? clearance : DEFAULT,
+			profileShift, 20, helical, shorten, internal);
 		double prad = pitchRadius(circPitch, teeth, helical);
 		double brad = baseRadius(circPitch, teeth, pressureAngle, helical);
 		double rrad = rootRadiusBasic(circPitch, teeth, clear, internal, helical, profileShift);
@@ -485,7 +510,7 @@ public final class Bosl2Gears
 		double tang = tthick / prad / 2 * 180 / Math.PI;
 		// Generate a lookup table for the involute curve angles, by radius
 		List<double[]> involuteLup = new ArrayList<>();
-		for (double i : range(0, sampling.involuteStep(), arad / Math.PI / brad * 360))
+		for (double i : range(0, settings.involuteStep(), arad / Math.PI / brad * 360))
 		{
 			double[] pol = xyToPolar(involute(brad, i));
 			if (pol[0] <= arad * 1.1)
@@ -503,9 +528,14 @@ public final class Bosl2Gears
 		double capSteps = Math.ceil((maAng + soff - 90) / 5);
 		double capStep = (maAng + soff - 90) / capSteps;
 		double ax = circPitch / 4 - angAdjToOpp(pressureAngle, circPitch / Math.PI);
+		if (settings.backlashInUndercut() && !internal)
+		{
+			// Not BOSL2: widen the generating rack's tooth by the backlash this tooth gave up.
+			ax += backlash / 2;
+		}
 		// Calculate the undercut a meshing rack might carve out of this tooth.
 		List<double[]> undercut = new ArrayList<>();
-		for (double a : range(atan2(ax, rrad), -sampling.undercutStep(), -90))
+		for (double a : range(atan2(ax, rrad), -settings.undercutStep(), -90))
 		{
 			double bx = -a / 360 * 2 * Math.PI * prad;
 			double x = bx + ax;
@@ -525,13 +555,59 @@ public final class Bosl2Gears
 		// Generate a fast lookup table for the undercut.
 		List<double[]> undercutLup = new ArrayList<>(undercut.subList(ucMin, undercut.size()));
 		double ucStart = undercutLup.getFirst()[0];
+		double maxTipAngle = 90 + 180.0 / teeth;
+		return new ToothSetup(internal, teeth, clear, arad, prad, rrad, tang, involuteLup, soff, maRad, maAng,
+			capSteps, capStep, undercutLup, ucStart, maxTipAngle);
+	}
+
+	/**
+	 * The polar angle (degrees, tooth along +y) of the left edge of the tooth
+	 * that {@link #gearToothProfile} outlines, at radius r: the value {@code a}
+	 * that {@code _gear_tooth_profile} computes for its sample at that radius
+	 * (from the involute table, or the undercut table where that is smaller).
+	 * At the pitch radius it is {@code 90 + tooth thickness / pitch radius / 2}
+	 * in degrees.
+	 */
+	public static double gearToothEdgeAngle(double circPitch, int teeth, double pressureAngle, double clearance,
+	                                        double backlash, boolean internal, double helical, double profileShift,
+	                                        double shorten, Settings settings, double r)
+	{
+		return toothSetup(circPitch, teeth, pressureAngle, clearance, backlash, internal, helical, profileShift,
+			shorten, settings).angle(r);
+	}
+
+	/**
+	 * {@code _gear_tooth_profile(teeth, pressure_angle, clearance, backlash,
+	 * internal, circ_pitch, helical, profile_shift, shorten)}: the outline of one
+	 * tooth, pointing along +y, clockwise from the left tooth space to the right
+	 * one. With {@code internal} it is the outline of one tooth of the mask that
+	 * is cut from a disc to make a ring gear (one tooth space of the ring).
+	 */
+	public static List<double[]> gearToothProfile(double circPitch, int teeth, double pressureAngle, double clearance,
+	                                              double backlash, boolean internal, double helical,
+	                                              double profileShift, double shorten, Settings settings)
+	{
+		int steps = settings.steps();
+		ToothSetup t = toothSetup(circPitch, teeth, pressureAngle, clearance, backlash, internal, helical,
+			profileShift, shorten, settings);
+		double clear = t.clear();
+		double rrad = t.rrad();
+		double tang = t.tang();
+		double soff = t.soff();
+		double maRad = t.maRad();
+		double maAng = t.maAng();
+		double capSteps = t.capSteps();
+		double capStep = t.capStep();
+		double ucStart = t.ucStart();
+		List<double[]> involuteLup = t.involuteLup();
+		List<double[]> undercutLup = t.undercutLup();
 		// The u values to use when generating the tooth.
 		double[] us = new double[steps * 2 + 1];
 		for (int i = 0; i <= steps * 2; ++i)
 		{
 			us[i] = (double) i / steps / 2;
 		}
-		double maxTipAngle = 90 + 180.0 / teeth;
+		double maxTipAngle = t.maxTipAngle();
 		// Find top of undercut.
 		double undercutMax = 0;
 		for (double u : us)
@@ -630,7 +706,7 @@ public final class Bosl2Gears
 		full.addAll(reverse(xflip(clipped)));
 		List<double[]> fullTooth = deduplicate(full);
 		// Reduce number of vertices.
-		List<double[]> sampled = sampling.resample()
+		List<double[]> sampled = settings.resample()
 			? resamplePath(fullTooth, (int) Math.ceil(2 * steps), 30)
 			: fullTooth;
 		return pathMergeCollinear(sampled);
@@ -693,7 +769,7 @@ public final class Bosl2Gears
 	 */
 	public static List<double[]> spurGear2d(double circPitch, int teeth, double pressureAngle, double profileShift,
 	                                        double shorten, double backlash, double helical, double clearance,
-	                                        boolean internal, Sampling sampling)
+	                                        boolean internal, Settings settings)
 	{
 		if (teeth < 4)
 		{
@@ -703,7 +779,7 @@ public final class Bosl2Gears
 		backlash = gearBacklash(backlash);
 		profileShift = autoProfileShift(teeth, pressureAngle, helical, profileShift);
 		List<double[]> tooth = gearToothProfile(circPitch, teeth, pressureAngle, clearance, backlash, internal,
-			helical, profileShift, shorten, sampling);
+			helical, profileShift, shorten, settings);
 		List<double[]> perim = new ArrayList<>();
 		for (int i = 0; i <= teeth - 1; ++i)
 		{
@@ -726,7 +802,7 @@ public final class Bosl2Gears
 	 */
 	public static Ring ringGear2d(double circPitch, int teeth, double backing, double helical, double pressureAngle,
 	                              double profileShift, double clearance, double backlash, double shorten,
-	                              Sampling sampling)
+	                              Settings settings)
 	{
 		if (Double.isNaN(profileShift))
 		{
@@ -737,7 +813,7 @@ public final class Bosl2Gears
 		double rr = rootRadius(circPitch, teeth, helical, profileShift, pressureAngle, clearance, backlash, true);
 		double or = ringGearOuterRadius(ar, rr, backing, DEFAULT, DEFAULT, DEFAULT);
 		List<double[]> mask = spurGear2d(circPitch, teeth, pressureAngle, profileShift, shorten, backlash, helical,
-			clearance, true, sampling);
+			clearance, true, settings);
 		return new Ring(or, mask);
 	}
 
