@@ -1,5 +1,6 @@
 package org.abstractica.gears.involutegears;
 
+import org.abstractica.gears.bosl2.Bosl2Gears;
 import org.abstractica.gears.involutegears.InvoluteProfile.Point;
 import org.junit.jupiter.api.Test;
 
@@ -108,11 +109,15 @@ class InvoluteProfileTest
 		for (GearData g : gears())
 		{
 			List<Point> outline = InvoluteProfile.gearOutline(g, BACKLASH, CLEARANCE);
+			// The root circle is the outline's closest approach to the centre; BOSL2's
+			// root is a straight edge tangent to it midway between two teeth, so
+			// measure edges, not just vertices.
 			double min = Double.MAX_VALUE;
 			double max = 0;
-			for (Point p : outline)
+			for (int i = 0; i < outline.size(); ++i)
 			{
-				min = Math.min(min, p.radius());
+				Point p = outline.get(i);
+				min = Math.min(min, distanceFromCentre(p, outline.get((i + 1) % outline.size())));
 				max = Math.max(max, p.radius());
 			}
 			assertEquals(g.pitchRadius + g.normalModule, max, 1e-9);
@@ -122,6 +127,15 @@ class InvoluteProfileTest
 				Math.toDegrees(g.pressureAngle), -Math.toDegrees(g.helixAngle));
 			assertEquals(CLEARANCE, g.gearDist - mate.tipRadius - min, 1e-9);
 		}
+	}
+
+	/** Distance from the origin to the segment a-b. */
+	private static double distanceFromCentre(Point a, Point b)
+	{
+		double dx = b.x() - a.x();
+		double dy = b.y() - a.y();
+		double t = Math.max(0, Math.min(1, -(a.x() * dx + a.y() * dy) / (dx * dx + dy * dy)));
+		return Math.hypot(a.x() + t * dx, a.y() + t * dy);
 	}
 
 	@Test
@@ -173,6 +187,56 @@ class InvoluteProfileTest
 			assertEquals(0.5 * g.pitch - 0.5 * BACKLASH, 2.0 * (xAtPitch - 2 * g.pitch), 1e-12);
 			assertEquals(5 * g.pitch, rack.get(1).x() - rack.get(0).x(), 1e-12);
 		}
+	}
+
+	@Test
+	void shiftedPairKeepsCentreDistanceAndClearance()
+	{
+		GearData d1 = GearData.pair(7, 30, 20, 20, 10, GearData.AUTO_SHIFT, GearData.AUTO_SHIFT);
+		GearData d2 = GearData.pair(30, 7, 20, 20, -10, GearData.AUTO_SHIFT, GearData.AUTO_SHIFT);
+		assertEquals(Bosl2Gears.autoProfileShift(7, 20, 10, Bosl2Gears.AUTO), d1.profileShift, 1e-15);
+		assertEquals(0.0, d2.profileShift);
+		assertEquals(d1.normalModule, d2.normalModule, 1e-15);
+		// BOSL2's gear_dist() of the pair is the requested centre distance ...
+		assertEquals(20.0, Bosl2Gears.gearDist(d1.normalModule, 7, 30, 10, d1.profileShift, d2.profileShift,
+			false, false, 20, 0), 1e-12);
+		// ... and with the tips shortened, each tip clears the mate's root circle by CLEARANCE.
+		assertEquals(CLEARANCE, 20 - d1.tipRadius - InvoluteProfile.rootRadius(d2, CLEARANCE), 1e-12);
+		assertEquals(CLEARANCE, 20 - d2.tipRadius - InvoluteProfile.rootRadius(d1, CLEARANCE), 1e-12);
+		// (BOSL2 lowers the tip where the shifted tooth would come to a point.)
+		assertTrue(maxRadius(InvoluteProfile.gearOutline(d1, BACKLASH, CLEARANCE)) <= d1.tipRadius + 1e-9);
+		assertEquals(d2.tipRadius, maxRadius(InvoluteProfile.gearOutline(d2, BACKLASH, CLEARANCE)), 1e-9);
+	}
+
+	@Test
+	void ringRootClearsThePlanetTipByTheClearance()
+	{
+		GearData ring = GearData.ring(36, 12, 12, 20, 0, 0.3, 0.3);
+		GearData planet = GearData.planet(12, 36, 12, 20, 0, 0.3, 0.3);
+		List<Point> mask = InvoluteProfile.gearOutline(ring, BACKLASH, CLEARANCE);
+		// Ring tooth space 0 is centred on +x; its bottom (the mask's flat tip) crosses the axis at the root radius.
+		double root = Double.NaN;
+		for (int i = 0; i < mask.size(); ++i)
+		{
+			Point a = mask.get(i);
+			Point b = mask.get((i + 1) % mask.size());
+			if (a.x() > 0 && (a.y() < 0) != (b.y() < 0))
+			{
+				root = a.x() + (b.x() - a.x()) * (-a.y()) / (b.y() - a.y());
+			}
+		}
+		assertEquals(ring.pitchRadius + ring.normalModule * (1 + 0.3) + CLEARANCE, root, 1e-9);
+		assertEquals(CLEARANCE, root - ring.gearDist - planet.tipRadius, 1e-9);
+	}
+
+	private static double maxRadius(List<Point> outline)
+	{
+		double max = 0;
+		for (Point p : outline)
+		{
+			max = Math.max(max, p.radius());
+		}
+		return max;
 	}
 
 	@Test
