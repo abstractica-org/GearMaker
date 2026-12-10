@@ -12,8 +12,10 @@ public class TestInvolute
 {
 	public static void main(String[] args)
 	{
-		GearData data1 = new GearData(12, 20, 24, 20, 20);
-		GearData data2 = new GearData(36, 20, 24, 20, -20);
+		// A helical 12/36 pair at 40 mm, the distance between the holder's holes
+		// (module 2*40/48 = 1.667, as the old (12, 20, 24) spelling gave)
+		GearData data1 = GearData.pair(12, 36, 40, 20, 20, 0, 0);
+		GearData data2 = GearData.pair(36, 12, 40, 20, -20, 0, 0);
 		JavaCSG csg = JavaCSGFactory.createDefault();
 		InvoluteGears gears = new InvoluteGears(csg);
 		Geometry3D axleHole = csg.cylinder3D(3.4, 5+2, 32, false);
