@@ -227,7 +227,7 @@ public class InvoluteGears
 	{
 		Vector2D pointPolar = csg.vector2D(r / Math.cos(rho), Math.tan(rho) - rho);
 		Vector2D pointCartesian = polarToCartesian(pointPolar);
-		Vector2D dir = csg.normalize(csg.fromTo(last, pointCartesian));
+		Vector2D dir = csg.normalized(csg.fromTo(last, pointCartesian));
 		Vector2D normal = perpendicularCCW(dir);
 		Vector2D adjust = csg.mul(normal, fitting);
 		return cartesianToPolar(csg.add(pointCartesian, adjust));
