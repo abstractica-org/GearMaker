@@ -254,7 +254,7 @@ public class InvoluteGears
 	private Vector2D cartesianToPolar(double x, double y)
 	{
 		double r = Math.sqrt(x * x + y * y);
-		double angle = Math.atan(y / x);
+		double angle = Math.atan2(y, x);
 		return csg.vector2D(r, angle);
 	}
 
@@ -270,12 +270,6 @@ public class InvoluteGears
 		double resX = ca * x - sa * y;
 		double resY = sa * x + ca * y;
 		return csg.vector2D(resX, resY);
-	}
-
-	private Vector2D normalized(Vector2D v)
-	{
-		double f = 1.0 / csg.length(v);
-		return csg.vector2D(f * v.x(), f * v.y());
 	}
 
 	public Vector2D perpendicularCW(Vector2D v)
