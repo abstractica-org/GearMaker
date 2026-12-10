@@ -37,3 +37,9 @@ The `manifold` profile swaps in that JavaCSG build, adds
 The gear outlines are translated from [BOSL2](https://github.com/BelfrySCAD/BOSL2)
 (`gears.scad`, commit 8158a705), Copyright (c) 2017-2019 Revar Desmera,
 BSD-2-Clause; see `LICENSE-BOSL2`.
+
+## Licence
+
+Apache License 2.0 — see LICENSE. Copyright 2023-2026 Tog Grundtvig.
+
+- Contains a Java port of BOSL2's gear maths (BSD-2-Clause, Copyright (c) 2017-2019 Revar Desmera) in `org.abstractica.gears.bosl2`; licence text in `LICENSE-BOSL2`.

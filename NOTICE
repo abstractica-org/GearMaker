@@ -1,0 +1,12 @@
+GearMaker
+Copyright 2023-2026 Tog Grundtvig
+
+This product includes third-party work:
+
+- BOSL2, the Belfry OpenSCAD Library v2 (https://github.com/BelfrySCAD/BOSL2),
+  Copyright (c) 2017-2019 Revar Desmera, BSD 2-Clause licence.
+  The package org.abstractica.gears.bosl2 (Bosl2Gears.java, Bosl2Std.java) is a
+  Java translation of gears.scad and the helpers it uses, from BOSL2 commit
+  8158a705; src/test/resources/bosl2/corpus.json is reference data produced by
+  running BOSL2 (src/test/bosl2/generate_corpus.py).
+  Licence text: LICENSE-BOSL2 (and the header of each file in the package)
